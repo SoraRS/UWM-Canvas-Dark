@@ -1,0 +1,95 @@
+:root {
+  --uwd-dark-glyph: ;
+}
+
+@media screen {
+  :root[data-uwd-light] {
+    color-scheme: only light;
+  }
+
+  :root[data-uwd-theme] {
+    color-scheme: dark;
+    --uwd-original-glyph: ;
+    --uwd-dark-glyph: initial;
+    --uwd-page: #10141a;
+    --uwd-text: #f2f4f5;
+    --uwd-gold: #ffbd00;
+    --uwd-inbox-selected: #202931;
+    background-color: var(--uwd-page);
+    color: var(--uwd-text);
+  }
+
+  :root[data-uwd-theme] body {
+    background-color: var(--uwd-page);
+    color: var(--uwd-text);
+  }
+
+  :root[data-uwd-theme] #assignment_show .description.user_content {
+    --ic-brand-font-color-dark: var(--uwd-text);
+  }
+
+  :root[data-uwd-theme] #GradeSummarySelectMenuGroup :is(
+    label[for="course_select_menu"],
+    label[for="assignment_sort_order_select_menu"],
+    label[for="course_select_menu"] > [class$="-formFieldLayout__label"],
+    label[for="assignment_sort_order_select_menu"] > [class$="-formFieldLayout__label"],
+    #course_select_menu,
+    #assignment_sort_order_select_menu
+  ) {
+    color-scheme: inherit;
+  }
+
+  :root[data-uwd-theme] #dashboard_header_container > div[style*="background-color: white"] {
+    background-color: var(--uwd-page) !important;
+  }
+
+  /* Canvas sets both paints from the selected calendar's group class. */
+  :root[data-uwd-theme] #edit_event:where([class^="group_"], [class*=" group_"]) {
+    background-color: color-mix(in oklab, currentColor 20%, var(--uwd-page));
+  }
+
+  :root[data-uwd-theme] #edit_event_tabs {
+    color: var(--uwd-text);
+  }
+
+  :root[data-uwd-theme] a.ic-app-footer__logo-link.footer-logo {
+    filter: brightness(1.12);
+  }
+
+  /* Explorance Blue owns the framed document. Recolor its output only when
+     Canvas launched UWM's evaluation tool on this page. */
+  :root[data-uwd-theme] .ic-framed-lti-tool:has(form[action^="https://uwm-integration.bluera.com/"])
+    iframe.tool_launch[title="Course Evaluations"] {
+    filter: invert(1) hue-rotate(180deg) contrast(.84);
+  }
+
+  :root[data-uwd-theme] div[style*="rgb(0, 142, 226)"]:has(> [data-testid="conversation"]) {
+    box-shadow: inset -4px 0 0 var(--uwd-gold) !important;
+  }
+
+  :root[data-uwd-theme] div:is([style*="rgb(229, 242, 248)"], [style*="rgb(229,242,248)"]):has(> [data-testid="conversation"]) {
+    background-color: var(--uwd-inbox-selected) !important;
+  }
+
+  :where(:root[data-uwd-theme] #grades_summary svg [stroke="#556572" i]) {
+    stroke: #79838c;
+  }
+
+  :where(:root[data-uwd-theme] #grades_summary svg .myScore[stroke="#224488" i]) {
+    stroke: #abc8fe;
+  }
+
+  :where(:root[data-uwd-theme] #grades_summary svg .myScore[fill="#aabbdd" i]) {
+    fill: #3e485a;
+  }
+
+  :root[data-uwd-wide] .ic-Layout-wrapper {
+    max-width: none !important;
+  }
+}
+
+@media print {
+  :root:is([data-uwd-theme], [data-uwd-light]) {
+    color-scheme: only light;
+  }
+}

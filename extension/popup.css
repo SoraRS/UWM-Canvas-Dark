@@ -1,0 +1,270 @@
+:root {
+  color-scheme: dark;
+  --accent: #03ed45;
+  --muted: #a3a3a3;
+  --inactive-theme: #495762;
+  --switch-duration: 150ms;
+  color: #f2f4f5;
+  background: #11151b;
+  font: 14px system-ui, sans-serif;
+}
+
+body { margin: 0; }
+
+main {
+  box-sizing: border-box;
+  position: relative;
+  width: 200px;
+  min-height: 222px;
+  padding-bottom: 5px;
+}
+
+main::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid #323a3e;
+  border-radius: 2px;
+  box-shadow: inset 0 1px #2a3034, inset 0 -1px #181c23, inset 1px 0 #232a30, inset -1px 0 #232a30;
+  pointer-events: none;
+  content: '';
+}
+
+h1 {
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 39px;
+  margin: 0 0 3px;
+  padding-top: 3px;
+  text-align: center;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+h1::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: linear-gradient(#181c23 1px, #323a3e 1px 2px, #2a3034 2px);
+  content: '';
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 32px;
+  padding-inline-start: 22px;
+  color: var(--muted);
+  font: 20px/1.2 Verdana, system-ui, sans-serif;
+}
+
+@property --track-top {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #293441;
+}
+
+@property --track-bottom {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1d2630;
+}
+
+@property --dial-top {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #526476;
+}
+
+@property --dial-bottom {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #374350;
+}
+
+@property --dial-rim-top {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #697b8b;
+}
+
+@property --dial-rim-bottom {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #435364;
+}
+
+.switch-row input {
+  --track-rim: #617080;
+  appearance: none;
+  flex: 0 0 47px;
+  margin: 0;
+  width: 47px;
+  height: 18px;
+  position: relative;
+  border: 1px solid var(--track-rim);
+  border-radius: 999px;
+  background: linear-gradient(var(--track-top), var(--track-bottom));
+  box-shadow: inset 0 1px 0 #ffffff10;
+  cursor: pointer;
+  transition-property: border-color, --track-top, --track-bottom, --dial-top, --dial-bottom, --dial-rim-top, --dial-rim-bottom;
+  transition-duration: var(--switch-duration);
+  transition-timing-function: ease-out;
+}
+
+.switch-row input::before {
+  position: absolute;
+  inset: -3px auto auto -1px;
+  content: '';
+  height: 21px;
+  width: 21px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--dial-top), var(--dial-bottom)) padding-box,
+    linear-gradient(145deg, var(--dial-rim-top), var(--dial-rim-bottom)) border-box;
+  transform: translateX(24px);
+  transition: transform var(--switch-duration) ease-out;
+}
+
+.switch-row input:checked::before { transform: translateX(0); }
+.switch-row input:disabled { cursor: default; }
+.switch-row span { transition: color var(--switch-duration) ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --switch-duration: 0ms; }
+}
+
+.switch-row input:not(:disabled):not(:checked) {
+  --track-rim: #86373d;
+  --track-top: #49272b;
+  --track-bottom: #2c151a;
+  --dial-top: #a54449;
+  --dial-bottom: #74282e;
+  --dial-rim-top: #ff776f;
+  --dial-rim-bottom: #ad3239;
+}
+
+.switch-row input:not(:disabled):checked {
+  --track-rim: #287747;
+  --track-top: #254d3c;
+  --track-bottom: #0b231b;
+  --dial-top: #1e8448;
+  --dial-bottom: #136133;
+  --dial-rim-top: #23ed1c;
+  --dial-rim-bottom: #00ac23;
+}
+
+#enabled:checked + span,
+#wide:enabled:checked + span { color: var(--accent); }
+#wide:enabled:not(:checked) + span { color: #ff776f; }
+
+.theme-row { display: grid; }
+
+.theme-button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 37px;
+  padding: 0 10px 0 41px;
+  border: 0;
+  background: none;
+  color: var(--inactive-theme);
+  font: 20px/1.2 Verdana, system-ui, sans-serif;
+  cursor: pointer;
+  transition: color var(--switch-duration) ease-out;
+}
+
+.theme-button:disabled { cursor: default; }
+.theme-button:enabled:is(:hover, :focus-visible) { color: var(--muted); }
+.theme-button[data-highlighted]:enabled { color: #fff; }
+.theme-label { transform: translateY(-2px); }
+
+@media (prefers-contrast: more) {
+  :root { --inactive-theme: #a3a3a3; }
+}
+
+@property --badge-top {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #222e39;
+}
+
+@property --badge-bottom {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #182029;
+}
+
+.theme-badge {
+  display: grid;
+  flex: 0 0 29px;
+  box-sizing: border-box;
+  height: 29px;
+  place-items: center;
+  border: 1px solid #495762;
+  border-radius: 50%;
+  background: linear-gradient(var(--badge-top), var(--badge-bottom));
+  box-shadow: inset 0 0 0 2px #111820;
+  color: #3e4e5b;
+  transition-property: --badge-top, --badge-bottom, border-color, box-shadow, color;
+  transition-duration: var(--switch-duration);
+  transition-timing-function: ease-out;
+}
+
+.theme-button[data-highlighted]:enabled .theme-badge {
+  --badge-top: #3e4957;
+  --badge-bottom: #2b3441;
+  border-color: #cbd3dc;
+  box-shadow: inset 0 0 0 2px #586675;
+  color: #bdc6d1;
+}
+
+.theme-button[data-theme="light"][data-highlighted]:enabled .theme-badge { color: #ffbf23; }
+
+.sun {
+  position: relative;
+  width: 19px;
+  height: 19px;
+  background: radial-gradient(circle, currentColor 4px, transparent 4.7px);
+}
+
+.sun::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: repeating-conic-gradient(from -6deg, currentColor 0 12deg, transparent 12deg 45deg);
+  mask: radial-gradient(circle, transparent 5.5px, #000 6px 8px, transparent 8.7px);
+}
+
+.moon {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: currentColor;
+  mask: radial-gradient(circle at 73% 38%, transparent 0 7.5px, #000 8px);
+}
+
+.monitor {
+  position: relative;
+  box-sizing: border-box;
+  width: 13px;
+  height: 9px;
+  margin-bottom: 3px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  opacity: .65;
+}
+
+.monitor::after {
+  position: absolute;
+  inset: auto 2px -4px;
+  height: 1px;
+  content: '';
+  background: currentColor;
+}
+
+:focus-visible { outline: 2px solid #ffbd00; outline-offset: 2px; }
+#error { color: #ffaba0; }

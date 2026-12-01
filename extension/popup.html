@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UWM Canvas Dark</title>
+<link rel="stylesheet" href="popup.css">
+<script src="popup.js" defer></script>
+<main>
+  <h1>UWM Canvas Dark</h1>
+  <label class="switch-row"><input type="checkbox" role="switch" id="enabled" aria-label="Apply Canvas changes" disabled><span id="enabled-label">Enabled</span></label>
+  <label class="switch-row"><input type="checkbox" role="switch" id="wide" aria-label="Full page width" disabled><span>Full Page</span></label>
+  <div class="theme-row" id="theme" role="group" aria-label="Theme">
+    <button class="theme-button" type="button" data-theme="light" aria-pressed="false" disabled>
+      <span class="theme-badge" aria-hidden="true"><span class="sun"></span></span><span class="theme-label">Light</span>
+    </button>
+    <button class="theme-button" type="button" data-theme="dark" aria-pressed="false" disabled>
+      <span class="theme-badge" aria-hidden="true"><span class="moon"></span></span><span class="theme-label">Dark</span>
+    </button>
+    <button class="theme-button" type="button" data-theme="system" aria-label="System theme" title="System theme" aria-pressed="false" disabled>
+      <span class="theme-badge" aria-hidden="true"><span class="monitor"></span></span><span class="theme-label">System</span>
+    </button>
+  </div>
+  <p id="error" role="alert" hidden></p>
+</main>
+</html>
