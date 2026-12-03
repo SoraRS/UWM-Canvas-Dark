@@ -13,6 +13,13 @@ The compiler reads the current UWM Canvas index and inventories each file in
 `Desktop/UWM Brandable`. Chrome uses a packaged stylesheet for an exact indexed
 URL requested by UWM Canvas. Each copy keeps Canvas's rules in their original
 order, with the original selectors, pseudo-classes, transitions, and layout.
+When a resting rule and a related interaction rule declare solid colors in
+the same CSS scope, the converter compares the two before mapping them.
+It strengthens dark fills that would otherwise nearly merge with the resting
+fill. This applies to hover, focus, pressed and checked rules, plus common
+selection classes and attributes. The same comparison runs when the page
+inserts rules into a readable stylesheet. Explicit component palettes can
+still apply when a control needs a different interaction color.
 The compiler changes color values and resolves relative asset URLs against the
 original CDN so those assets load in their original location. The original
 color is the Light branch of each `light-dark()` expression.
@@ -20,6 +27,14 @@ Packaged stylesheet paths derive from the published CSS and any rebased asset
 URLs. A palette-only rebuild can replace the file in place while Chrome still
 has the same redirect registered. Reload the extension after upgrading from
 1.0.9 or earlier to load the redirects that use these paths.
+
+If UWM Canvas starts using a new fingerprinted bundle on its CDN, Dark
+loads a CORS-readable copy of that stylesheet. The same color converter runs
+on the copy, which takes the original link's position in the cascade. Chrome
+can reuse its cached CDN response on future visits. Canvas's original link
+stays in the document and is restored when Dark stops. If the CDN or page
+blocks the copy, or Chrome rejects a converted rule, the original stays active.
+The first visit can show the original colors while the copy loads.
 
 Opaque white surface colors use the page color `#10141A`. For pale stock fills,
 the dark palette reverses changes in OKLab lightness. The range is compressed
@@ -32,8 +47,11 @@ lightness changes. The same rule maps the fallback fills and gradient stops of
 the module-link preview's list rows in their resting, hover, and active states.
 The UWM
 navigation rail and logo backing keep their brand colors. Transparent colors
-retain their transparency, and the dark modal curtain and conventional black
-shadows retain their role.
+retain their transparency. Soft, translucent outer box shadows use a lighter
+neutral in Dark to keep component edges visible. Canvas's offsets, blur,
+spread and opacity carry through, and the Dashboard hover remains stronger
+than the resting shadow. Dark modal curtains, crop masks, text shadows and
+graphic drop shadows keep their original dark paint.
 
 The Modules selector's arrow lives inside a CSS-embedded SVG image. The build
 keeps the original path and selects the dark copy only while the extension's
@@ -53,6 +71,10 @@ added by Canvas and InstUI. It does this as the rules are inserted or updated
 while Dark is active. It can also convert readable, same-origin Canvas
 stylesheets loaded after the page opens, including when the URL is absent
 from the build index.
+The converter also handles literal colors in CSS variable fallbacks and
+inline paint declarations. Inline colors follow new author changes and return
+to their latest original declarations when Dark stops. Editable content and
+authored Assignment descriptions keep their original inline declarations.
 When Dark resumes, the extension rechecks the stylesheets that Canvas could
 have edited while Light or High Contrast was active. This covers a replacement
 rule even when the stylesheet still has the same number of rules.
@@ -72,6 +94,11 @@ Course Evaluations launches Explorance Blue in a cross-origin iframe. The
 extension applies a visual color filter to that specific frame while Dark is
 active. It needs no access to the vendor's document or form fields. The filter
 affects the frame's rendered colors, including any images inside it.
+Lightcodepedia reader frames directly embedded in UWM Canvas follow Canvas's
+effective theme. The extension applies a dark palette to the reader's shared
+color tokens and converts literal paint in the reader's CSS, including hover
+rules and animation keyframes. Lightcodepedia's native high-contrast setting
+takes precedence and the standalone reader follows its own appearance.
 A change in the
 stored mode, the browser's System preference, or the High Contrast style controls
 whether the dark branch is active.
@@ -130,3 +157,7 @@ To run the Windows Chromium comparison, run `node chrome-check.mjs` with an
 installed Playwright module. The script accepts `PW_PATH` for its module path
 and `CHROMIUM_BIN` for the Chromium binary. The comparison intercepts only its
 synthetic Canvas requests and uses the saved UWM stylesheets.
+Run `node chrome-fallback-check.mjs` with the same settings to test a Modules
+stylesheet under a fingerprint that the packaged redirects have never seen.
+Run `node chrome-lightcodepedia-check.mjs` to exercise the cross-origin reader,
+inline color restoration, hover transitions, and keyframe timing.

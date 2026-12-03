@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {test} from 'node:test'
-import {converter, parse} from 'culori'
+import {converter, parse, wcagContrast} from 'culori'
 import postcss from 'postcss'
 import {brandButtonTokens, darkColor, PAGE, transformCSS} from './paint.mjs'
 
@@ -14,6 +14,10 @@ test('white shares the page color and a stock darker hover mirrors its lightness
   const lightDelta = lightness(before) - lightness(after)
   const darkDelta = lightness(darkColor(after, 'surface')) - lightness(darkColor(before, 'surface'))
   assert.ok(darkDelta > 0 && Math.abs(darkDelta - lightDelta) < .007)
+  const input = `.button{background:${before}}.button:hover{background:${after}}`
+  assert.equal(transformCSS(input),
+    `.button{background:light-dark(${before}, ${darkColor(before, 'surface')})}` +
+    `.button:hover{background:light-dark(${after}, ${darkColor(after, 'surface')})}`)
 })
 
 test('the original rules, combo states, animation timing and geometry survive the transform', () => {
@@ -28,6 +32,49 @@ test('the original rules, combo states, animation timing and geometry survive th
   assert.match(output.toString(), /transition: background \.2s ease 20ms/)
   assert.match(output.toString(), /outline: 3px solid light-dark\(/)
   assert.match(output.toString(), /outline-offset: 2px/)
+})
+
+test('literal variable fallbacks adapt without replacing their variable references', () => {
+  const source = '.plain{background:var(--missing,#fff)}' +
+    '.nested:hover{background:var(--base,var(--next,linear-gradient(#fff,#eef7ff)))}' +
+    '.reader{color:var(--lc-ink,#111);transition:color .2s ease 30ms}'
+  const options = {variables: new Set(['--lc-ink']), preserveVariables: new Set(['--lc-ink'])}
+  const output = transformCSS(source, options)
+  assert.match(output, /var\(--missing,light-dark\(#fff, var\(--uwd-page, #10141a\)\)\)/)
+  assert.match(output, /\.nested:hover\{background:var\(--base,var\(--next,linear-gradient\(light-dark\(/)
+  assert.match(output, /var\(--lc-ink,light-dark\(#111, #[a-f0-9]{6}\)\)/)
+  assert.match(output, /transition:color \.2s ease 30ms/)
+  assert.equal(transformCSS(output, options), output)
+})
+
+test('paired interaction fills preserve a visible change and the original state selectors', () => {
+  const source = `@media screen {
+    .nav > .control {background:#0066cc;transition:background .2s ease 30ms}
+    .nav>.control:hover:not(:disabled) {background:#0052a3}
+    .nav>.control:focus-visible {background:#0052a3}
+    .nav>.control:active {background:#003d7a}
+    .nav>.control[aria-selected="true"] {background:#003d7a}
+    .nav>.control.is-pressed {background:#003d7a}
+    .nav>.control.control--selected {background:#003d7a}
+    .nav>.control:checked {background:#003d7a}
+  }
+  .nav>.control:hover {background:#0052a3}
+  .unpaired:active {background:#003d7a}`
+  const output = postcss.parse(transformCSS(source))
+  const fills = []
+  output.walkDecls('background', decl => fills.push(decl.value.match(/light-dark\((#[0-9a-f]+), (#[0-9a-f]+)\)/i)?.slice(1)))
+  const [rest, ...states] = fills
+  assert.deepEqual(rest, ['#0066cc', darkColor('#0066cc', 'surface')])
+  for (const [, dark] of states.slice(0, 7)) {
+    assert.ok(lightness(dark) - lightness(rest[1]) >= .06)
+    assert.ok(wcagContrast(dark, '#f2f4f5') >= 4.5)
+  }
+  assert.equal(states[0][1], states[1][1])
+  assert.ok(lightness(states[2][1]) > lightness(states[0][1]))
+  assert.deepEqual(states.slice(-2), ['#0052a3', '#003d7a'].map(stock => [stock, darkColor(stock, 'surface')]))
+  assert.match(output.toString(), /\.nav>\.control:hover:not\(:disabled\)/)
+  assert.match(output.toString(), /transition:background \.2s ease 30ms/)
+  assert.equal(transformCSS(output.toString()), output.toString())
 })
 
 test('gradient stops are recolored while their placement and external images are kept', () => {
@@ -62,6 +109,29 @@ test('translucent white dialog curtains become dark with their opacity preserved
   const [rule] = output.nodes
   assert.equal(rule.nodes[0].value, 'rgba(39,53,64,.75)')
   assert.match(rule.nodes[1].value, /^light-dark\(rgba\(255,255,255,.75\), oklab\(.+ \/ 0.75\)\)$/)
+})
+
+test('Dashboard card shadows keep their geometry and alpha, with greater emphasis on hover', () => {
+  const source = '.ic-DashboardCard{box-shadow:0 2px 5px rgba(0,0,0,.3)}' +
+    '.no-touch .ic-DashboardCard:hover{box-shadow:0 4px 10px rgba(0,0,0,.35)}'
+  const output = transformCSS(source)
+  assert.equal(output, '.ic-DashboardCard{box-shadow:0 2px 5px light-dark(rgba(0,0,0,.3), oklab(0.55 0 0 / 0.3))}' +
+    '.no-touch .ic-DashboardCard:hover{box-shadow:0 4px 10px light-dark(rgba(0,0,0,.35), oklab(0.7 0 0 / 0.35))}')
+  assert.equal(transformCSS(output), output)
+})
+
+test('soft elevation layers adapt independently of masks, hard edges, and other shadow uses', () => {
+  const source = '.new-surface{box-shadow:rgba(0,0,0,.2) 0 1px .5rem, 0 2px 6px rgba(0,0,0,.15);' +
+    'text-shadow:0 1px 1px rgba(0,0,0,.4);filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}' +
+    '.cropper{box-shadow:0 0 1px 270px rgba(0,0,0,.7), 0 1px 0 rgba(0,0,0,.2), 0 0 8px #000}' +
+    '.dynamic-mask{box-shadow:0 calc(1px + 2px) 0 40px rgba(0,0,0,.5)}' +
+    '.mixed{box-shadow:inset 0 0 2px rgba(0,0,0,.5), 0 0 1px 30px rgba(0,0,0,.5)}'
+  const output = transformCSS(source)
+  assert.equal(output, source
+    .replace('rgba(0,0,0,.2) 0 1px .5rem', 'light-dark(rgba(0,0,0,.2), oklab(0.55 0 0 / 0.2)) 0 1px .5rem')
+    .replace('0 2px 6px rgba(0,0,0,.15)', '0 2px 6px light-dark(rgba(0,0,0,.15), oklab(0.55 0 0 / 0.15))')
+    .replace('inset 0 0 2px rgba(0,0,0,.5)', 'inset 0 0 2px light-dark(rgba(0,0,0,.5), oklab(0.7 0 0 / 0.5))'))
+  assert.equal(transformCSS(output), output)
 })
 
 test('an existing color-scheme branch leaves other color tokens eligible', () => {

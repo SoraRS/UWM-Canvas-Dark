@@ -7,6 +7,7 @@ import {build} from 'esbuild'
 import postcss from 'postcss'
 import parseValue from 'postcss-value-parser'
 import {brandButtonTokens, discoverColorVariables, normalizeAssetURL, paintRole, themeInlineGlyph, transformCSS} from './paint.mjs'
+import {readerOrigin, readerPalette, readerThemeAttribute} from './extension/lightcodepedia-theme.js'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const desktop = path.join(process.env.USERPROFILE, 'Desktop')
@@ -98,12 +99,13 @@ async function loadIcons() {
   return result
 }
 
-function savedDisposition(name, contents, known) {
+function savedDisposition(name, contents, known, bundleStems) {
   if (/^variables-.+\.js$/.test(name)) return 'Canvas branding data consumed by rendered rules'
   if (/\.mjs$/.test(name)) return 'PDF worker, Canvas page paint is outside this file'
   if (/\.js$/.test(name)) return 'Tenant integration script, CSS it creates in the page is evaluated separately'
   if (/^variables-.+\.css$/.test(name)) return 'Account properties mapped by their use in color declarations'
   if (known.has(name)) return 'Indexed stylesheet; see the comparison with the published input'
+  if (bundleStems.has(name.replace(/-[\da-f]{10}\.css$/, ''))) return 'Historical capture of an indexed stylesheet'
   const report = {selectors: 0, themed: 0, original: 0, pseudo: {}, originalLiterals: []}
   transformCSS(contents, {report})
   if (report.themed) throw new Error(`Unmapped saved CSS with color declarations: ${name}`)
@@ -201,6 +203,7 @@ await mkdir(cache, {recursive: true})
 const index = JSON.parse(await request(base + 'brandable_css_bundles_with_deps.json', 'application/json'))
 const bundles = currentBundles(index)
 const byFilename = new Set(bundles.map(item => new URL(item.url).pathname.split('/').at(-1)))
+const bundleStems = new Set([...byFilename].map(name => name.replace(/-[\da-f]{10}\.css$/, '')))
 const saved = []
 const capturedStyles = new Map()
 const variables = new Set()
@@ -217,7 +220,7 @@ for (const entry of await readdir(sources, {withFileTypes: true})) {
   }
   saved.push({
     file: entry.name, sha256: sha(bytes), bytes: bytes.length,
-    disposition: savedDisposition(entry.name, contents, byFilename)
+    disposition: savedDisposition(entry.name, contents, byFilename, bundleStems)
   })
 }
 
@@ -280,11 +283,12 @@ for (const current of await readdir(path.join(out, 'sheets'))) {
 }
 
 const iconMap = await loadIcons()
+const readerMatch = readerOrigin + '/run.html*'
 await save('rules.json', rules)
 await save('manifest.json', {
   manifest_version: 3,
   name: 'UWM Canvas Dark',
-  version: '1.0.17',
+  version: '1.0.27',
   description: 'A dark color palette for UWM Canvas with Canvas’s original interaction rules.',
   minimum_chrome_version: '131',
   permissions: ['storage', 'declarativeNetRequestWithHostAccess'],
@@ -297,7 +301,9 @@ await save('manifest.json', {
   web_accessible_resources: [{resources: ['sheets/*.css'], matches: [tenant + '/*']}],
   content_scripts: [
     {matches: [tenant + '/*'], js: ['page.js'], css: ['page.css'], run_at: 'document_start', all_frames: true, match_about_blank: true},
-    {matches: [tenant + '/*'], js: ['rendered-styles.js'], world: 'MAIN', run_at: 'document_start', all_frames: true, match_about_blank: true}
+    {matches: [tenant + '/*'], js: ['rendered-styles.js'], world: 'MAIN', run_at: 'document_start', all_frames: true, match_about_blank: true},
+    {matches: [readerMatch], js: ['lightcodepedia.js'], css: ['lightcodepedia.css'], run_at: 'document_start', all_frames: true},
+    {matches: [readerMatch], js: ['rendered-styles.js'], world: 'MAIN', run_at: 'document_start', all_frames: true}
   ]
 })
 
@@ -314,12 +320,33 @@ ${tones.join('\n')}
 }
 `)
 
+const readerTokens = Object.entries(readerPalette).map(([name, value]) => `    ${name}: ${value};`).join('\n')
+const readerSheet = await readFile(path.join(root, 'extension', 'lightcodepedia.css'), 'utf8')
+await writeFile(path.join(out, 'lightcodepedia.css'), `@media screen and (forced-colors: none) {
+  :root[${readerThemeAttribute}] {
+${readerTokens}
+    --uwd-page: var(--lc-bg);
+    color-scheme: dark;
+    background-color: var(--lc-bg);
+    color: var(--lc-ink);
+  }
+}
+@media print {
+  :root[${readerThemeAttribute}] { color-scheme: only light; }
+}
+${readerSheet}
+`)
+
 await build({
-  entryPoints: [path.join(root, 'extension', 'rendered-styles.js')],
-  outfile: path.join(out, 'rendered-styles.js'),
+  entryPoints: ['rendered-styles.js', 'lightcodepedia.js'].map(file => path.join(root, 'extension', file)),
+  outdir: out,
   bundle: true,
   platform: 'browser',
   target: 'chrome131',
+  define: {
+    __UWD_INDEXED_CDN__: JSON.stringify(bundles.map(item => new URL(item.url).pathname)),
+    __UWD_INTERFACE_GLYPHS__: JSON.stringify([...glyphs])
+  },
   minify: true,
   legalComments: 'eof'
 })

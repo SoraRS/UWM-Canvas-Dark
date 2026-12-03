@@ -1,0 +1,56 @@
+@media screen and (forced-colors: none) {
+  :root[data-uwd-lightcodepedia] .ag-theme-alpine {
+    --ag-background-color: var(--lc-bg);
+    --ag-foreground-color: var(--lc-ink);
+    --ag-odd-row-background-color: #12161c;
+    --ag-header-background-color: var(--lc-surface-2);
+    --ag-tooltip-background-color: var(--lc-surface-2);
+    --ag-control-panel-background-color: var(--lc-surface);
+    --ag-subheader-background-color: var(--lc-bg);
+    --ag-border-color: var(--lc-border);
+    --ag-secondary-border-color: var(--lc-border-soft);
+    --ag-header-column-separator-color: var(--lc-border-soft);
+    --ag-header-column-resize-handle-color: var(--lc-border);
+    --ag-input-background-color: var(--lc-surface);
+    --ag-input-disabled-background-color: var(--lc-bg);
+    --ag-input-disabled-border-color: var(--lc-border-soft);
+    --ag-disabled-foreground-color: var(--lc-ink-mute);
+    --ag-chip-background-color: var(--lc-surface-2);
+    --ag-modal-overlay-background-color: color-mix(in srgb, var(--lc-bg) 66%, transparent);
+  }
+
+  :root[data-uwd-lightcodepedia] select.lc-form-select {
+    background-color: var(--lc-bg);
+    border-color: #5e6b79;
+    color: var(--lc-ink);
+  }
+
+  :root[data-uwd-lightcodepedia] select.lc-form-select:enabled:hover {
+    border-color: var(--lc-ink-mute);
+  }
+
+  :root[data-uwd-lightcodepedia] select.lc-form-select:enabled:focus-visible {
+    border-color: var(--lc-link);
+  }
+
+  :root[data-uwd-lightcodepedia] select.lc-form-select:disabled {
+    border-color: var(--lc-border);
+    color: var(--lc-ink-mute);
+  }
+
+  :root[data-uwd-lightcodepedia] :is(
+    .lc-agent-auth button[type="submit"],
+    .lc-dg-save,
+    .lc-ps-save,
+    .lc-bench-save,
+    .lc-mdpad-save,
+    .lc-avatar-trigger:not(.playing)
+  ):hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: #76a6ed;
+    color: var(--lc-bg);
+  }
+
+  :root[data-uwd-lightcodepedia] .lc-avatar-trigger:hover:not(.playing, :disabled, [aria-disabled="true"]) a {
+    color: var(--lc-bg) !important;
+  }
+}

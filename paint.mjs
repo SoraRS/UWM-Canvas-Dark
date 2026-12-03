@@ -1,6 +1,7 @@
 import {converter, formatHex, parse} from 'culori'
 import postcss from 'postcss'
 import parseValue from 'postcss-value-parser'
+import selectorParser from 'postcss-selector-parser'
 
 export const PAGE = '#10141a'
 const toLab = converter('oklab')
@@ -11,6 +12,7 @@ const colorContainers = /(?:gradient|shadow|color-mix|contrast-color)$/
 const stylesheetPath = /^\/dist\/brandable_css\//
 const colorVariable = /^--(?:ic-(?:brand|link)-|canvas-)/i
 const backdrop = /(?:scrim|backdrop|ui-widget-overlay|modal-overlay|dimmer)/i
+const dashboardCardHover = /^\.no-touch\s+\.ic-DashboardCard:hover$/
 const round = number => Number(number.toFixed(5))
 const brandButtonTone = /^--ic-brand-button--(primary|secondary)-bgd(?:-(?:darkened|lightened)-\d+)?$/
 const solidBackground = /^background(?:-color)?$/
@@ -18,6 +20,10 @@ const literalButton = /\.(?:btn-|Button--)(warning|danger|success|published|unpu
 const restingButton = /^\.(?:btn-|Button--)(warning|danger|success|published|unpublished)$/
 const listviewRow = /^\.ui-listview li(?::hover|:active|\.active)?$/
 const maxMirroredFillLightness = .53
+const statePseudo = /^:(?:hover|active|focus(?:-visible|-within)?|checked|indeterminate|open|popover-open)$/
+const stateClass = /(?:^(?:is-|has-|ui-state-)?|--)(?:active|selected|checked|pressed|expanded|open|hover|hovered|focus|focused)$/
+const stateAttribute = /^(?:aria-(?:checked|selected|pressed|expanded|current)|data-(?:state|selected|active|expanded|checked))$/
+const stateValue = /^(?:true|page|location|active|selected|checked|pressed|expanded|open|on)$/
 
 export function paintRole(property) {
   if (/^(?:background(?:-color|-image)?|flood-color|lighting-color|stop-color)$/.test(property)) return 'surface'
@@ -42,16 +48,15 @@ function surfaceLightness(lightness) {
   return page.l + Math.min(0.23, distance) + Math.max(0, distance - 0.23) * 0.075
 }
 
-export function darkColor(value, role, {isBackdrop = false, isInset = false, surfaceTone} = {}) {
+export function darkColor(value, role, {isBackdrop = false, isInset = false, elevationTone, surfaceTone} = {}) {
   const color = parsedColor(value)
   if (!color || color.alpha === 0) return null
   const {l, a = 0, b = 0, alpha = 1} = color
   if (role === 'surface' && l > .99999 && Math.hypot(a, b) < .0001 && alpha === 1) {
     return `var(--uwd-page, ${PAGE})`
   }
-  // Canvas has both a dark scrim and a translucent white scrim. Retain
-  // the dark scrim and bring the white one down to the page palette.
-  if ((isBackdrop && l < .55) || (role === 'shadow' && !isInset && l < .32 && Math.hypot(a, b) < .03)) return null
+  const darkShadow = role === 'shadow' && !isInset && l < .32 && Math.hypot(a, b) < .03
+  if ((isBackdrop && l < .55) || (darkShadow && (elevationTone === undefined || alpha === 1))) return null
   let dark
   if (role === 'surface') {
     const lightness = surfaceTone === undefined || alpha !== 1 ? surfaceLightness(l)
@@ -60,7 +65,7 @@ export function darkColor(value, role, {isBackdrop = false, isInset = false, sur
       ? {l: .64, a: a * .4, b: b * .4}
       : {l: lightness, a: page.a + a * .38, b: page.b + b * .38}
   } else if (role === 'edge' || role === 'shadow') {
-    dark = {l: .51 + (1 - l) * .19, a: a * .65, b: b * .65}
+    dark = {l: darkShadow ? elevationTone : .51 + (1 - l) * .19, a: a * .65, b: b * .65}
   } else {
     dark = {l: .80 + .16 * Math.abs(2 * l - 1), a: a * .68, b: b * .68}
   }
@@ -99,6 +104,91 @@ function literalSurfaceTones(root) {
     result.set(name, Math.min(rest + surfaceLightness(rest), maxMirroredFillLightness + minimum))
   }
   return result
+}
+
+function selectorStates(selectorText) {
+  const states = []
+  selectorParser(selectors => selectors.each(selector => {
+    const current = selector.toString()
+    const resting = selector.clone()
+    let changed = false
+    resting.each(node => {
+      if ((node.type === 'pseudo' && statePseudo.test(node.value)) ||
+          (node.type === 'class' && stateClass.test(node.value)) ||
+          (node.type === 'attribute' && node.operator === '=' && stateAttribute.test(node.attribute) && stateValue.test(node.value))) {
+        changed = true
+        node.remove()
+      }
+    })
+    if (!changed) {
+      states.push({current})
+      return
+    }
+    resting.each(node => {
+      if (node.type === 'pseudo' && /^:not\((?::disabled|\[aria-disabled=['"]?true['"]?\])\)$/.test(node.toString())) node.remove()
+    })
+    const nodes = resting.nodes.filter(node => node.type !== 'comment')
+    const valid = nodes.length && nodes[0].type !== 'combinator' && nodes.at(-1).type !== 'combinator' &&
+      !nodes.some((node, i) => node.type === 'combinator' && nodes[i + 1]?.type === 'combinator')
+    const base = valid ? resting.toString() : null
+    if (valid) resting.each(node => {
+      if (node.type === 'pseudo' && /^:not\((?::disabled|\[aria-disabled=(?:"true"|'true'|true)\])\)$/.test(node.toString())) node.remove()
+    })
+    states.push({current, resting: base ? [base, resting.toString()] : null})
+  })).processSync(selectorText, {lossless: false})
+  return states
+}
+
+function stateSurfaceTone(rest, state) {
+  const gap = rest.lightness - state.lightness
+  if (Math.abs(gap) < .024) return undefined
+  const direction = Math.sign(gap)
+  const desired = Math.max(.065, Math.min(.15, Math.abs(gap)))
+  const existing = direction * (state.darkLightness - rest.darkLightness)
+  if (existing >= Math.abs(gap) * .8) return undefined
+  const target = Math.max(page.l, Math.min(maxMirroredFillLightness, rest.darkLightness + direction * desired))
+  if (direction * (target - state.darkLightness) < .012) return undefined
+  return round(target + state.lightness)
+}
+
+// Index authored solid fills by selector and cascade scope. Only strengthen
+// states whose resting declaration is identifiable without guessing.
+export function interactiveSurfaceTones(entries) {
+  const scopes = new Map()
+  const candidates = []
+  for (const {key, scope, selector, value, important} of entries) {
+    const stock = parsedColor(value)
+    if (!stock || (stock.alpha ?? 1) !== 1) continue
+    const themed = darkColor(value, 'surface', {isBackdrop: backdrop.test(selector)})
+    if (!themed) continue
+    const dark = themed.startsWith('var(--uwd-page,') ? page : parsedColor(themed)
+    if (!dark) continue
+    let selectors
+    try {
+      selectors = selectorStates(selector)
+    } catch {
+      continue
+    }
+    const index = scopes.get(scope) ?? new Map()
+    scopes.set(scope, index)
+    const fill = {lightness: stock.l, darkLightness: dark.l, important}
+    for (const {current, resting} of selectors) {
+      if (resting === undefined) {
+        const previous = index.get(current)
+        if (!previous?.important || important) index.set(current, fill)
+      }
+    }
+    if (selectors.length && selectors.every(item => item.resting)) candidates.push({key, fill, index, selectors})
+  }
+  const tones = new Map()
+  for (const {key, fill, index, selectors} of candidates) {
+    const paired = selectors.map(({resting}) => {
+      const rest = resting.map(base => index.get(base)).find(Boolean)
+      return rest ? stateSurfaceTone(rest, fill) : undefined
+    })
+    if (paired[0] !== undefined && paired.every(tone => tone === paired[0])) tones.set(key, paired[0])
+  }
+  return tones
 }
 
 export function brandButtonTokens(root) {
@@ -175,10 +265,18 @@ function paintNode(node, role, context, variables) {
   }
   if (fn === 'var') {
     const name = node.nodes.find(value => value.type === 'word')?.value
-    if (!(variables?.has(name) || colorVariable.test(name))) return false
+    const knownColor = variables?.has(name) || colorVariable.test(name)
     if (/logo|image|opacity|icon-url|watermark/i.test(name) || /--ic-brand-global-nav-bgd$/i.test(name)) return false
-    const dark = relativeDark(original, role, name)
-    Object.assign(node, {type: 'word', value: `light-dark(${original}, ${dark})`})
+    if (knownColor && !context.preserveVariables?.has(name)) {
+      const dark = relativeDark(original, role, name)
+      Object.assign(node, {type: 'word', value: `light-dark(${original}, ${dark})`})
+    } else {
+      const comma = node.nodes.findIndex(part => part.type === 'div' && part.value === ',')
+      if (comma !== -1) {
+        const fallback = {...context, deferGlyphs: true}
+        parseValue.walk(node.nodes.slice(comma + 1), part => paintNode(part, role, fallback, variables))
+      }
+    }
     return false
   }
   if (fn && !colorFunctions.test(fn)) return colorContainers.test(fn)
@@ -187,13 +285,39 @@ function paintNode(node, role, context, variables) {
   return false
 }
 
+function paintBoxShadow(parsed, context, variables, tone) {
+  const layers = [[]]
+  for (const node of parsed.nodes) {
+    if (node.type === 'div' && node.value === ',') layers.push([])
+    else layers.at(-1).push(node)
+  }
+  for (const layer of layers) {
+    const isInset = layer.some(node => node.type === 'word' && /^inset$/i.test(node.value))
+    const dimensions = layer.filter(node => node.type === 'word')
+      .map(node => parseValue.unit(node.value))
+      .filter(unit => unit && (unit.unit || Number(unit.number) === 0))
+    const [, , blur, spread] = dimensions
+    // A large spread can be a dark mask, as in Canvas's avatar cropper.
+    const dynamicGeometry = layer.some(node => node.type === 'function' && /^(?:var|env|calc|min|max|clamp)$/i.test(node.value))
+    const softEdge = !dynamicGeometry && Number(blur?.number) > 0 && (!spread || Number(spread.number) <= 0 ||
+      (spread.unit === blur.unit && Number(spread.number) <= Number(blur.number)))
+    const elevationTone = !isInset && softEdge ? tone : undefined
+    parseValue.walk(layer, node => paintNode(node, 'shadow', {...context, isInset, elevationTone}, variables))
+  }
+}
+
 export function paintValue(property, value, selector = '', variables, options) {
   const role = paintRole(property)
   if (!role) return value
   if (role === 'surface' && /--ic-brand-global-nav-logo-bgd\b/.test(value)) return value
   const parsed = parseValue(value)
-  const context = {isBackdrop: role === 'surface' && backdrop.test(selector), isInset: /\binset\b/.test(value), ...options}
-  if (role === 'scrollbar') {
+  const context = {
+    isBackdrop: role === 'surface' && backdrop.test(selector),
+    ...options
+  }
+  if (property === 'box-shadow') {
+    paintBoxShadow(parsed, context, variables, dashboardCardHover.test(selector) ? .7 : .55)
+  } else if (role === 'scrollbar') {
     const paints = parsed.nodes.filter(node => node.type === 'word' || node.type === 'function')
     if (paints.length === 2) {
       paintNode(paints[0], 'edge', context, variables)
@@ -242,9 +366,17 @@ export function normalizeAssetURL(url, origin) {
   return parsed.href
 }
 
-export function transformCSS(input, {source, variables, report, glyphs} = {}) {
+export function transformCSS(input, {source, variables, report, glyphs, preserveVariables, deferGlyphs} = {}) {
   const root = typeof input === 'string' ? postcss.parse(input) : input
   const surfaceTones = source ? literalSurfaceTones(root) : undefined
+  const fills = []
+  root.walkDecls(solidBackground, declaration => {
+    const rule = declaration.parent
+    if (rule.type === 'rule') fills.push({
+      key: declaration, scope: rule.parent, selector: rule.selector, value: declaration.value, important: declaration.important
+    })
+  })
+  const interactiveTones = interactiveSurfaceTones(fills)
   const rebasedAssets = source && report ? new Set() : undefined
   if (report) {
     root.walkRules(rule => {
@@ -259,8 +391,10 @@ export function transformCSS(input, {source, variables, report, glyphs} = {}) {
     const role = paintRole(declaration.prop)
     const original = declaration.value
     const family = surfaceTones?.size && /^background(?:-(?:color|image))?$/.test(declaration.prop) && literalSurfaceFamily(declaration.parent)
-    const surfaceTone = family ? surfaceTones.get(family) : undefined
-    const painted = paintValue(declaration.prop, original, selector, variables, {surfaceTone, deferGlyphs: Boolean(source)})
+    const surfaceTone = (family ? surfaceTones.get(family) : undefined) ?? interactiveTones.get(declaration)
+    const painted = paintValue(declaration.prop, original, selector, variables, {
+      surfaceTone, preserveVariables, deferGlyphs: deferGlyphs ?? Boolean(source)
+    })
     let glyphChanged = false
     if (source && /url\(/i.test(painted)) {
       const rewriteImage = role === 'surface' ? url => {

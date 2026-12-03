@@ -14,7 +14,6 @@ const {chromium} = require(process.env.PW_PATH ?? 'playwright')
 const tenant = 'https://uwmil.instructure.com'
 const cdn = 'https://du11hjcvx0uqb.cloudfront.net'
 const basePath = '/dist/brandable_css/new_styles_normal_contrast/bundles/'
-const bundle = cdn + basePath + 'common-0a75bd1aaf.css'
 const dashboard = cdn + basePath + 'dashboard_card-7ef7335416.css'
 const contentNext = cdn + basePath + 'content_next-e727fdceef.css'
 const listview = cdn + basePath + 'ui_listview-e1288a26b3.css'
@@ -33,6 +32,9 @@ const legacyGlyphs = [
 const statusButtons = ['success', 'warning', 'danger', 'unpublished', 'published']
 const root = path.dirname(fileURLToPath(import.meta.url))
 const extension = path.join(root, 'build', 'extension')
+const {stylesheets} = JSON.parse(await readFile(path.join(root, 'build', 'coverage.json'), 'utf8'))
+const common = stylesheets.find(({url}) => url.startsWith(tenant + basePath + 'common-'))
+const bundle = new URL(new URL(common.url).pathname, cdn).href
 const source = process.argv[2] ?? path.join(process.env.USERPROFILE, 'Desktop', 'UWM Brandable')
 const toLab = converter('oklab')
 const lightness = value => toLab(parse(value)).l
@@ -253,9 +255,10 @@ async function checkStylesheetSyntax(page) {
   return changed.length
 }
 try {
+  const commonKey = createHash('sha256').update(common.url).digest('hex')
   const listviewKey = createHash('sha256').update(listview.replace(cdn, tenant)).digest('hex')
   const files = new Map([
-    [bundle, await readFile(path.join(source, path.basename(bundle)))],
+    [bundle, await readFile(path.join(tmpdir(), 'uwm-indexed-css', commonKey + '.css'))],
     [dashboard, await readFile(path.join(source, path.basename(dashboard)))],
     [contentNext, await readFile(path.join(source, path.basename(contentNext)))],
     [listview, await readFile(path.join(tmpdir(), 'uwm-indexed-css', listviewKey + '.css'))],
